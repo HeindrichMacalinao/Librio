@@ -13,8 +13,8 @@ Librio lets you browse a book catalog, track loans, and manage library circulati
 - **Sign-in with demo accounts** for librarians, students, faculty, and visitors
 - **Dashboard** with live stats (total books, available copies, active loans, registrations), recent loans, and quick actions
 - **Catalog** with a book grid showing per-title availability (`available / total`)
-- **Borrow and return** books; issuing a loan updates available copies automatically and calculates the due date by borrower role
-- **Role-based borrowing**: students may borrow up to 3 books for 3 days; faculty may borrow up to 5 books for 14 days
+- **Borrow and return** books from the catalog; borrowing updates available copies and calculates the due date by borrower role
+- **Role-based borrowing**: students may borrow up to 3 books for 3 days; faculty may borrow up to 5 books for 6 months
 - **Add books** to the catalog
 - **Dark mode** toggle, remembered between visits
 - **Toast notifications** for instant feedback on every action
@@ -49,8 +49,8 @@ Then open **http://localhost:8000**.
 | Role      | Account        | Password       |
 | --------- | -------------- | -------------- |
 | Librarian | `librarian`    | `admin123`     |
-| Student   | `12-34567-890` | `student123`   |
 | Faculty   | `12-34567-893` | `faculty123`   |
+| Student   | `12-34567-890` | `student123`   |
 
 > ⚠️ These credentials are seed data for demo purposes only. Librio has no server, so passwords are stored in plain text in the browser and in the source code. Do not use it to protect real data.
 
