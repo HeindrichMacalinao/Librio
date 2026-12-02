@@ -49,12 +49,13 @@ const addDays = n => { const d = new Date(); d.setDate(d.getDate() + n); return 
 const fmtD = d => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d || ''); if (!m) return d; const dt = new Date(+m[1], +m[2] - 1, +m[3]); return dt.toLocaleDateString('en-US', {month:'short', day:'numeric', ...(+m[1] === new Date().getFullYear() ? {} : {year:'numeric'})}); };
 const isActive = l => !l.returned;                // returned loans stay in state.loans as history
 const loanInfo = l => {                      // status + fine for one loan
+  if (l.pickupPending) return {days:0, status:'Ready for pickup', fine:0};
   const days = Math.floor((new Date(iso(new Date())) - new Date(l.due)) / 864e5);   // >0 = overdue
   return {days, status: days > 0 ? 'Overdue' : days === 0 ? 'Due Today' : days === -1 ? 'Due Soon' : 'Borrowed', fine: Math.max(0, days) * FINE_PER_DAY};
 };
 
 /* one vocabulary for loan status: On loan, Due tomorrow, Due today, Overdue, Returned, Returned late */
-const STAT = {Overdue:['Overdue','late'], 'Due Today':['Due today','soon'], 'Due Soon':['Due tomorrow','soon'], Borrowed:['On loan',''], Returned:['Returned','ok']};
+const STAT = {'Ready for pickup':['Ready for pickup','soon'], Overdue:['Overdue','late'], 'Due Today':['Due today','soon'], 'Due Soon':['Due tomorrow','soon'], Borrowed:['On loan',''], Returned:['Returned','ok']};
 const stLabel = l => l.status === 'Returned' && l.late ? 'Returned late' : (STAT[l.status] || [l.status, ''])[0];
 const stCls = l => l.status === 'Returned' ? (l.late ? 'soon' : 'ok') : (STAT[l.status] || [l.status, ''])[1];
 
@@ -378,15 +379,15 @@ function historyPanel(uid, canReturn){
   const late = ret.filter(l => l.late).length, fines = H.reduce((n,l) => n + (l.fine || 0), 0);
   const stats = [[act.length,'Active loans'],[ret.length,'Returned'],[late,'Returned late'],['₱' + fines.toFixed(2),'Fines incurred']];
   const by = l => l.by ? `<br><small>Issued by ${esc(l.by)}</small>` : '';
-  const activeTbl = !act.length ? '<div class="empty">No books are currently borrowed.</div>'
+  const activeTbl = !act.length ? '<div class="empty">No books are currently borrowed or awaiting pickup.</div>'
     : `<div class="table-wrap"><table class="loan-tbl hist-tbl"><thead><tr><th class="cell-l c-book">Book</th><th class="c-bor c-date">Borrowed</th><th class="c-date">Due</th><th class="c-stat">Status</th><th class="c-fine">Fine</th>${canReturn ? '<th class="c-act">Return</th>' : ''}</tr></thead><tbody>
-    ${act.map(l => `<tr><td class="cell-l c-book"><b>${esc(l.book.title)}</b>${by(l)}</td><td class="c-bor c-date">${fmtD(l.borrowed)}</td><td class="c-date">${fmtD(l.due)}</td><td class="c-stat"><span class="badge ${stCls(l)}">${stLabel(l)}</span></td><td class="c-fine">₱${l.fine.toFixed(2)}</td>
-      ${canReturn ? `<td class="c-act"><button class="btn ok sm" data-action="returnLoan" data-id="${l.id}" aria-label="Mark ${esc(l.book.title)} as returned">Mark returned</button></td>` : ''}</tr>`).join('')}</tbody></table></div>`;
+    ${act.map(l => `<tr><td class="cell-l c-book"><b>${esc(l.book.title)}</b>${by(l)}</td><td class="c-bor c-date">${l.pickupPending ? '—' : fmtD(l.borrowed)}</td><td class="c-date">${l.pickupPending ? 'At pickup' : fmtD(l.due)}</td><td class="c-stat"><span class="badge ${stCls(l)}">${stLabel(l)}</span></td><td class="c-fine">₱${l.fine.toFixed(2)}</td>
+      ${canReturn ? `<td class="c-act">${l.pickupPending ? 'Awaiting pickup' : `<button class="btn ok sm" data-action="returnLoan" data-id="${l.id}" aria-label="Mark ${esc(l.book.title)} as returned">Mark returned</button>`}</td>` : ''}</tr>`).join('')}</tbody></table></div>`;
   const retTbl = !ret.length ? '<div class="empty">No returned books yet.</div>'
     : `<div class="table-wrap"><table class="loan-tbl hist-tbl"><thead><tr><th class="cell-l c-book">Book</th><th class="c-bor c-date">Borrowed</th><th class="c-date">Due</th><th class="c-date">Returned</th><th class="c-stat">Status</th><th class="c-fine">Fine</th></tr></thead><tbody>
     ${ret.map(l => `<tr><td class="cell-l c-book"><b>${esc(l.book.title)}</b>${by(l)}</td><td class="c-bor c-date">${fmtD(l.borrowed)}</td><td class="c-date">${fmtD(l.due)}</td><td class="c-date">${fmtD(l.returned)}</td><td class="c-stat"><span class="badge ${l.late ? 'soon' : 'ok'}">${l.late ? 'Returned late' : 'Returned'}</span></td><td class="c-fine">₱${l.fine.toFixed(2)}</td></tr>`).join('')}</tbody></table></div>`;
   return `<div class="hist"><div class="stat-strip">${stats.map(([v,l]) => `<div><b>${v}</b><small>${l}</small></div>`).join('')}</div>
-    <h3 class="sub-h">Currently borrowed (${act.length})</h3>${activeTbl}<h3 class="sub-h">Returned (${ret.length})</h3>${retTbl}</div>`;
+    <h3 class="sub-h">Current loans and pickups (${act.length})</h3>${activeTbl}<h3 class="sub-h">Returned (${ret.length})</h3>${retTbl}</div>`;
 }
 const userModal = (u, tab = 'profile') => {
   const n = loanHistory(u.id).filter(l => !l.returned).length;
@@ -405,7 +406,7 @@ const myLoans = () => state.loans.filter(l => isActive(l) && l.uid === state.stu
   book: findBook(l.bookId, state.books) || findBook(l.bookId, state.archived) || {title:'(removed book)', author:'—'}}));
 const loanTable = L => !L.length ? `<div class="empty">You have no borrowed books.</div>` :
   `<table class="loan-tbl"><thead><tr><th class="cell-l">Book</th><th class="c-bor">Borrowed</th><th>Due</th><th>Status</th><th>Fine</th></tr></thead><tbody>
-  ${L.map(l=>`<tr><td class="cell-l" data-label="Book"><b>${esc(l.book.title)}</b><small>${esc(l.book.author)}</small></td><td class="c-bor" data-label="Borrowed">${fmtD(l.borrowed)}</td><td data-label="Due">${fmtD(l.due)}</td>
+  ${L.map(l=>`<tr><td class="cell-l" data-label="Book"><b>${esc(l.book.title)}</b><small>${esc(l.book.author)}</small></td><td class="c-bor" data-label="Borrowed">${l.pickupPending ? '—' : fmtD(l.borrowed)}</td><td data-label="Due">${l.pickupPending ? 'At pickup' : fmtD(l.due)}</td>
   <td data-label="Status"><span class="badge ${stCls(l)}">${stLabel(l)}</span></td><td data-label="Fine">₱${l.fine.toFixed(2)}</td></tr>`).join('')}</tbody></table>`;
 const isPatron = () => ['student','faculty'].includes(state.role);
 function borrowButton(b, full = false){
@@ -435,14 +436,14 @@ function pagePatronDash(){
     <div class="ph-act"><button class="btn" data-action="go" data-key="browse">Browse books</button><button class="btn gray" data-action="go" data-key="mybooks">My books</button></div></div>
   ${alert}
   ${kpiCards(kpi, ['book','clock','alert','wallet'], ['brand','amber','red','slate'])}
-  <div class="pair-grid dash-loans"><div class="v-sec"><h3>My Current Loans</h3><div class="table-wrap">${loanTable(L)}</div></div>
+  <div class="pair-grid dash-loans"><div class="v-sec"><h3>My Loans &amp; Pickups</h3><div class="table-wrap">${loanTable(L)}</div></div>
   <div class="v-sec"><h3>New Arrivals</h3>${newest.map(b=>`<div class="arr">${thumb(b)}<div><b>${esc(b.title)}</b><small>${esc(b.author)} · ${esc(b.edition||'—')}</small></div><button class="btn sm" data-action="viewBook" data-id="${b.id}">View</button></div>`).join('')}</div></div>`;
 }
 function pageBrowse(){
   return phead('Browse Books', 'Find available titles and borrow them directly from the catalog.', '', 'Search title, author or genre…', 'Search books') + `
     <div class="card"><div class="table-wrap" id="book-list">${studentBookTable(filterBooks(state.books, state.search), isPatron())}</div></div>`;
 }
-const pageMyBooksBase = () => `<div class="card"><h2>Borrowed Books</h2><div class="table-wrap">${loanTable(myLoans())}</div>
+const pageMyBooksBase = () => `<div class="card"><h2>My Books &amp; Pickups</h2><p class="muted">Books marked Ready for pickup are held at the library desk. Your loan period starts when the librarian confirms pickup.</p><div class="table-wrap">${loanTable(myLoans())}</div>
   <p style="color:var(--muted);margin:.8rem 0 0">Books are returned at the library desk. Overdue books add a fine of ₱${FINE_PER_DAY} per day.</p></div>`;
 function pageProfile(){
   const u = findBook(state.studentId, state.users), L = myLoans(), fines = L.reduce((n,l) => n + l.fine, 0), od = L.filter(l => l.status === 'Overdue').length;
@@ -580,15 +581,16 @@ function issueRows(q = ''){
 }
 function issueTable(L){
   if (!L.length) return `<div class="empty">No books are on loan.</div>`;
-  return `<table class="issue-tbl"><thead><tr><th>Loan</th><th>Borrower</th><th>Book</th><th>Issued</th><th>Due</th><th>Status</th><th>Fine</th><th>Slip</th></tr></thead><tbody>
+  return `<table class="issue-tbl"><thead><tr><th>Loan</th><th>Borrower</th><th>Book</th><th>Issued</th><th>Due</th><th>Status</th><th>Fine</th><th>Action</th></tr></thead><tbody>
   ${L.map(l => `<tr><td>${pad(l.id)}</td><td class="cell-l"><b>${esc(l.user.name)}</b><br><small>${esc(l.user.sid)}${l.user.phone ? ` · <a class="tel" href="tel:${l.user.phone.replace(/\s/g,'')}">${esc(l.user.phone)}</a>` : ''}</small></td>
-    <td class="cell-l"><div class="t-cell">${thumb(l.book)}<span>${esc(l.book.title)}<br><small>${esc(l.book.author)}</small></span></div></td><td>${fmtD(l.borrowed)}</td><td>${fmtD(l.due)}</td>
+    <td class="cell-l"><div class="t-cell">${thumb(l.book)}<span>${esc(l.book.title)}<br><small>${esc(l.book.author)}</small></span></div></td><td>${l.pickupPending ? 'Pickup requested' : fmtD(l.borrowed)}</td><td>${l.pickupPending ? 'At pickup' : fmtD(l.due)}</td>
     <td><span class="badge ${stCls(l)}">${stLabel(l)}</span></td><td>${l.fine ? `₱${l.fine.toFixed(2)}<br><small>${l.days} day${l.days === 1 ? '' : 's'} late</small>` : '—'}</td>
-    <td><button class="btn gray sm" data-action="slip" data-id="${l.id}" aria-label="View issue slip ${pad(l.id)}">View slip</button></td></tr>`).join('')}</tbody></table>`;
+    <td>${l.pickupPending ? `<button class="btn ok sm" data-action="confirmPickup" data-id="${l.id}">Confirm pickup</button>` : `<button class="btn gray sm" data-action="slip" data-id="${l.id}" aria-label="View issue slip ${pad(l.id)}">View slip</button>`}</td></tr>`).join('')}</tbody></table>`;
 }
 function pageIssue(){
   const R = issueRows(''), t = addDays(0), n = f => R.filter(f).length;
-  const kpi = [[R.length,'Books on loan'],[n(l=>l.borrowed===t),'Issued today'],[n(l=>l.status==='Due Soon'||l.status==='Due Today'),'Due today or tomorrow'],[n(l=>l.status==='Overdue'),'Overdue']];
+  const issued = R.filter(l => !l.pickupPending);
+  const kpi = [[issued.length,'Books on loan'],[n(l=>!l.pickupPending && l.borrowed===t),'Issued today'],[n(l=>l.pickupPending),'Ready for pickup'],[n(l=>l.status==='Overdue'),'Overdue']];
   return phead('Issue of Books', 'Issue books to borrowers and track what is due.', `<button class="btn" data-action="issueBook">${I.plus} Issue book</button>`, 'Search borrower, book or number', 'Search loans') + `
     ${kpiCards(kpi)}
     <div class="card"><div class="table-wrap" id="book-list">${issueTable(issueRows(state.search))}</div></div>`;
@@ -631,7 +633,7 @@ function issueRefresh(){
     h = `<div class="bcard"><div class="bc-top"><span class="ini">${esc(u.name.split(' ').map(w=>w[0]).slice(0,2).join('').toUpperCase())}</span><div><b>${esc(u.name)}</b><small>${esc(u.sid)} · ${esc(u.phone || 'no contact number')}</small></div>
       <span class="badge ${od?'late':full?'soon':'ok'}">${od?'Overdue':full?'At limit':'Can borrow'}</span></div>
       <div class="bar" role="img" aria-label="${pct}% of borrowing limit used"><i style="width:${pct}%"></i></div><small>${L.length} of ${maxLoans} books borrowed · ${loanTerm} loan</small>
-      ${L.length ? `<ul class="bc-loans">${L.map(l=>`<li>${esc(l.book.title)} <small>due ${fmtD(l.due)}${l.status==='Overdue'?' · overdue':''}</small></li>`).join('')}</ul>` : ''}</div>`; }
+      ${L.length ? `<ul class="bc-loans">${L.map(l=>`<li>${esc(l.book.title)} <small>${l.pickupPending ? 'ready for pickup' : `due ${fmtD(l.due)}${l.status==='Overdue'?' · overdue':''}`}</small></li>`).join('')}</ul>` : ''}</div>`; }
   else { const due = $('#f-due'); if (due && v.issued) due.value = loanDueFrom(null, v.issued); const dueLabel = $('#due-label'); if (dueLabel) dueLabel.textContent = `Due date (${LOAN_DAYS} days) *`; }
   if (b) h += `<div class="bcard"><div class="bc-top">${thumb(b)}<div><b>${esc(b.title)}</b><small>${esc(b.author)} · ISBN ${esc(b.isbn)}</small></div><span class="badge ${b.available > 0 ? 'ok' : 'soon'}">${b.available} of ${b.total} on shelf</span></div></div>`;
   h += [u && e.uid, b && e.bookId].filter(Boolean).map(m => `<div class="alert warn">${esc(m)}</div>`).join('');
@@ -956,6 +958,19 @@ const ACTIONS = {
     state.loans.push({id, bookId:b.id, uid:u.id, borrowed:v.issued, due:v.due, by:deskName()}); notify('s' + u.id, `“${b.title}” was issued to you. Due on ${fmtD(v.due)}.`, 'mybooks');
     save(); render(); openModal(slipHtml(id)); toast(`✓ “${b.title}” issued to ${u.name}.`);
   },
+  confirmPickup(el){
+    if (!isDesk()) return;
+    const l = state.loans.find(x => x.id === +el.dataset.id && isActive(x) && x.pickupPending);
+    if (!l) return;
+    const u = findBook(l.uid, state.users);
+    if (!u) return;
+    l.pickupPending = false;
+    l.borrowed = addDays(0);
+    l.due = loanDueFrom(u, l.borrowed);
+    const title = bookOf(l.bookId).title;
+    notify('s' + u.id, `“${title}” has been picked up. It is due ${fmtD(l.due)}.`, 'mybooks');
+    save(); render(); toast(`✓ Pickup confirmed for “${title}”. Due ${fmtD(l.due)}.`);
+  },
   borrowBook(el){
     if (!isPatron()) return;
     const b = findBook(el.dataset.id, state.books), u = findBook(state.studentId, state.users);
@@ -964,11 +979,12 @@ const ACTIONS = {
     if (active.some(l => loanInfo(l).status === 'Overdue')){ toast('Return overdue books before borrowing again.', 'red'); return; }
     if (active.length >= maxLoansFor(u)){ toast(`You have reached your limit of ${maxLoansFor(u)} books.`, 'red'); return; }
     if (active.some(l => l.bookId === b.id)){ toast('You already have this book on loan.', 'red'); return; }
-    const borrowed = addDays(0), due = loanDueFrom(u, borrowed), id = Math.max(0, ...state.loans.map(l => l.id)) + 1;
+    const borrowed = addDays(0), id = Math.max(0, ...state.loans.map(l => l.id)) + 1;
     b.available--;
-    state.loans.push({id, bookId:b.id, uid:u.id, borrowed, due, by:'Self-service'});
-    notify('s' + u.id, `“${b.title}” is available for pickup at the library desk. Due date: ${fmtD(due)}.`, 'mybooks');
-    save(); closeModal(); render(); toast(`✓ “${b.title}” is available for pickup at the library desk. Due ${fmtD(due)}.`);
+    state.loans.push({id, bookId:b.id, uid:u.id, borrowed, due:'', pickupPending:true, by:'Self-service'});
+    notify('s' + u.id, `“${b.title}” is available for pickup at the library desk. Your loan period starts when you pick it up.`, 'mybooks');
+    notify('desk', `${u.name} requested “${b.title}” for pickup.`, 'issue');
+    save(); closeModal(); render(); toast(`✓ “${b.title}” is available for pickup at the library desk.`);
   },
   pickBorrower(el){ chooseBorrower(findBook(el.dataset.id, state.users)); },
   pickBook(el){ chooseBook(findBook(el.dataset.id, state.books)); },
@@ -1148,6 +1164,7 @@ const ACTIONS = {
   returnLoan(el){   // desk check-in: closes the loan, frees the copy and keeps the record as history
     if (!isDesk()) return;
     const l = state.loans.find(x => x.id === +el.dataset.id); if (!l || l.returned) return;
+    if (l.pickupPending) return;
     const t = bookOf(l.bookId).title; closeLoan(l);
     save(); render(); toast(`✓ “${t}” marked as returned.`);
     if (document.querySelector('#modal-root [data-action="userTab"]')) ACTIONS.userTab({dataset:{id:l.uid, tab:'history'}});
@@ -1311,6 +1328,7 @@ Object.assign(I, {scan:'<svg viewBox="0 0 24 24"><path d="M4 7V5a1 1 0 0 1 1-1h2
 const rtNorm = s => String(s || '').replace(/[\s-]/g, '').toUpperCase();
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 function closeLoan(l){      // one place that checks a loan in: record, free the copy, tell the student
+  if (l.pickupPending) return;
   const i = loanInfo(l), b = findBook(l.bookId, state.books), t = bookOf(l.bookId).title;
   Object.assign(l, {returned:addDays(0), fine:i.fine, receivedBy:deskName()});
   if (b) b.available = Math.min(b.total, b.available + 1);
@@ -1320,7 +1338,7 @@ function rtFind(q){         // Book ID or ISBN (hyphens/spaces ignored) -> activ
   q = q.trim(); if (!q) return {msg:'Enter or scan a Book ID or ISBN.'};
   const all = [...state.books, ...state.archived], b = /^\d{1,6}$/.test(q) ? all.find(x => x.id === +q) : all.find(x => rtNorm(x.isbn) === rtNorm(q));
   if (!b) return {msg:`No book matches “${q}”. Check the Book ID or ISBN and try again.`};
-  const loans = state.loans.filter(l => isActive(l) && l.bookId === b.id);
+  const loans = state.loans.filter(l => isActive(l) && !l.pickupPending && l.bookId === b.id);
   return loans.length ? {loans} : {msg:`“${b.title}” is not on loan, so there is nothing to return.`};
 }
 function rtDetail(l){
@@ -1347,7 +1365,7 @@ function rtResult(){
 }
 const rtPaint = () => { const el = $('#rt-result'); if (el) el.innerHTML = rtResult(); };
 function pageReturn(){
-  const A = state.loans.filter(isActive).map(l => ({l, ...loanInfo(l)})), t = addDays(0);
+  const A = state.loans.filter(l => isActive(l) && !l.pickupPending).map(l => ({l, ...loanInfo(l)})), t = addDays(0);
   const kpi = [[A.length,'Books on loan','layers','brand'],[A.filter(x => x.l.due === t).length,'Due today','clock','amber'],[A.filter(x => x.status === 'Overdue').length,'Overdue','alert','red'],[state.loans.filter(l => l.returned === t).length,'Returned today','check','green']];
   const Q = [...A].sort((a, b) => a.l.due.localeCompare(b.l.due)).slice(0, 6);
   const R = state.loans.filter(l => l.returned).sort((a, b) => b.returned.localeCompare(a.returned) || b.id - a.id).slice(0, 5);
