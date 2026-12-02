@@ -967,8 +967,8 @@ const ACTIONS = {
     const borrowed = addDays(0), due = loanDueFrom(u, borrowed), id = Math.max(0, ...state.loans.map(l => l.id)) + 1;
     b.available--;
     state.loans.push({id, bookId:b.id, uid:u.id, borrowed, due, by:'Self-service'});
-    notify('s' + u.id, `“${b.title}” was borrowed. Due on ${fmtD(due)}.`, 'mybooks');
-    save(); closeModal(); render(); toast(`✓ “${b.title}” borrowed. Due ${fmtD(due)}.`);
+    notify('s' + u.id, `“${b.title}” is available for pickup at the library desk. Due date: ${fmtD(due)}.`, 'mybooks');
+    save(); closeModal(); render(); toast(`✓ “${b.title}” is available for pickup at the library desk. Due ${fmtD(due)}.`);
   },
   pickBorrower(el){ chooseBorrower(findBook(el.dataset.id, state.users)); },
   pickBook(el){ chooseBook(findBook(el.dataset.id, state.books)); },
