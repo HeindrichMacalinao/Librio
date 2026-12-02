@@ -13,7 +13,7 @@ Librio lets you browse a book catalog, track loans, and manage library circulati
 - **Sign-in with demo accounts** for librarians, students, faculty, and visitors
 - **Dashboard** with live stats (total books, available copies, active loans, registrations), recent loans, and quick actions
 - **Catalog** with a book grid showing per-title availability (`available / total`)
-- **Borrow and return** books from the catalog; borrowing updates available copies and calculates the due date by borrower role
+- **Request available books** from the catalog for pickup at the library desk; the loan period starts when the librarian confirms pickup
 - **Role-based borrowing**: students may borrow up to 3 books for 3 days; faculty may borrow up to 5 books for 6 months
 - **Add books** to the catalog
 - **Dark mode** toggle, remembered between visits
