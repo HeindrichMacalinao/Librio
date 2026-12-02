@@ -302,20 +302,6 @@ button:focus-visible,a:focus-visible,.input:focus-visible,.search input:focus-vi
 .res.active,.res[aria-selected="true"]{background:var(--brand-tint);border-color:var(--navy);box-shadow:inset 4px 0 0 var(--navy)}
 .lk-hint{display:block;margin:.3rem 0 0;color:var(--muted);font-size:.85rem}
 .lk-hint kbd{font:inherit;font-size:.78rem;border:1px solid var(--border);border-bottom-width:2px;border-radius:4px;padding:0 .3rem;background:var(--surface)}
-/* staff request tracker */
-.trk{display:grid;gap:.7rem;margin:0 0 1rem}
-.trk-item{background:var(--card);border:1px solid var(--border);border-left:5px solid var(--gray);border-radius:8px;padding:.8rem 1rem;display:grid;gap:.5rem}
-.trk-item.st-Pending{border-left-color:#b26a00}.trk-item.st-Approved{border-left-color:var(--ok)}.trk-item.st-Rejected{border-left-color:var(--danger)}
-.trk-top{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem .7rem}.trk-top b{flex:1;min-width:8rem;color:var(--navy)}.trk-top small{color:var(--muted)}
-.trk-steps{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:.3rem 1.3rem}
-.trk-steps li{display:flex;align-items:center;gap:.4rem;color:var(--muted);font-size:.9rem}
-.trk-steps li::before{content:"";width:.75rem;height:.75rem;border-radius:50%;border:2px solid var(--border);background:var(--surface);flex:none}
-.trk-steps li.done{color:var(--text)}.trk-steps li.done::before{background:var(--navy);border-color:var(--navy)}
-.trk-steps li.cur{color:#b26a00;font-weight:600}.trk-steps li.cur::before{border-color:#b26a00;box-shadow:0 0 0 3px var(--warn-bd)}
-.trk-steps li.ok{color:var(--ok);font-weight:600}.trk-steps li.ok::before{background:var(--ok);border-color:var(--ok)}
-.trk-steps li.bad{color:var(--danger);font-weight:600}.trk-steps li.bad::before{background:var(--danger);border-color:var(--danger)}
-.trk-note{margin:0;font-size:.92rem;color:var(--muted)}
-.trk-sum{display:flex;flex-wrap:wrap;gap:.4rem}
 /* loan history */
 .hist .sub-h:first-of-type{margin-top:.8rem}
 .hist td small{color:var(--muted)}
@@ -961,22 +947,20 @@ thead th{letter-spacing:.06em}
 .empty.rich p{margin:0 0 .6rem;max-width:26rem}
 
 @media (max-width:700px){
-  .resv-tbl,.loan-tbl{min-width:0}
-  .resv-tbl thead,.loan-tbl thead{display:none}
-  .resv-tbl,.resv-tbl tbody,.resv-tbl tr,.resv-tbl td,.loan-tbl,.loan-tbl tbody,.loan-tbl tr,.loan-tbl td{display:block;width:100%}
-  .resv-tbl tr,.loan-tbl tr{border:1px solid var(--border);border-radius:12px;padding:.6rem .9rem;margin:.6rem 0}
-  .resv-tbl td,.loan-tbl td{display:flex;justify-content:space-between;align-items:center;gap:1rem;padding:.3rem 0;text-align:right;white-space:normal}
-  .resv-tbl td::before,.loan-tbl td::before{content:attr(data-label);color:var(--muted);font-size:.72rem;font-weight:600;text-transform:uppercase;letter-spacing:.05em;text-align:left}
-  .resv-tbl td.cell-l{font-weight:600}
+  .loan-tbl{min-width:0}
+  .loan-tbl thead{display:none}
+  .loan-tbl,.loan-tbl tbody,.loan-tbl tr,.loan-tbl td{display:block;width:100%}
+  .loan-tbl tr{border:1px solid var(--border);border-radius:12px;padding:.6rem .9rem;margin:.6rem 0}
+  .loan-tbl td{display:flex;justify-content:space-between;align-items:center;gap:1rem;padding:.3rem 0;text-align:right;white-space:normal}
+  .loan-tbl td::before{content:attr(data-label);color:var(--muted);font-size:.72rem;font-weight:600;text-transform:uppercase;letter-spacing:.05em;text-align:left}
   .loan-tbl td.cell-l{display:block;text-align:left;padding-bottom:.4rem}
   .loan-tbl td.cell-l::before{content:none}
   .loan-tbl td.cell-l small{margin-top:.1rem}
   .loan-tbl td{white-space:normal}
   .loan-tbl td.cell-l,.loan-tbl td.cell-l b{text-align:left!important}
-  .resv-tbl td.cell-l{text-align:left!important}
-  .resv-tbl td:not(.cell-l),.loan-tbl td:not(.cell-l){text-align:right!important}
-  .resv-tbl tbody tr+tr td,.loan-tbl tbody tr+tr td{border-top:0}
-  .resv-tbl tbody tr:hover,.loan-tbl tbody tr:hover{background:transparent}
+  .loan-tbl td:not(.cell-l){text-align:right!important}
+  .loan-tbl tbody tr+tr td{border-top:0}
+  .loan-tbl tbody tr:hover{background:transparent}
 }
 
 /* ===== Catalog cards: clamp long text with an ellipsis instead of cutting it ===== */
