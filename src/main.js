@@ -40,9 +40,9 @@ Object.assign(I, {
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const $ = (sel, root = document) => root.querySelector(sel);
 let FINE_PER_DAY = 10, MAX_LOANS = 3;
-const LOAN_DAYS = 3, FACULTY_LOAN_DAYS = 14;
+const LOAN_DAYS = 3, FACULTY_LOAN_MONTHS = 6;
 const maxLoansFor = user => user && user.role === 'Faculty' ? MAX_LOANS + 2 : MAX_LOANS;
-const loanDaysFor = user => user && user.role === 'Faculty' ? FACULTY_LOAN_DAYS : LOAN_DAYS;
+const loanTermFor = user => user && user.role === 'Faculty' ? `${FACULTY_LOAN_MONTHS} months` : `${LOAN_DAYS} days`;
 const STUDENT_PASSWORD = 'student123';                  // demo value
 const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;   // local calendar day (UTC would flip at 8am in the Philippines)
 const addDays = n => { const d = new Date(); d.setDate(d.getDate() + n); return iso(d); };
@@ -97,7 +97,7 @@ const LIBRARIAN = {username:'librarian', password:'admin123', name:'Vincent Mazo
 const COLLEGES = {CICS:'College of Informatics and Computing Studies', CAS:'College of Arts and Sciences'};
 const PURPOSES = ['Reading / Study','Research','Library Inquiry','Other'];
 const ROLE_LABEL = {librarian:'Librarian', student:'Student', faculty:'Faculty', visitor:'Visitor'};
-const ROLES = ['Student','Faculty'];
+const ROLES = ['Faculty','Student'];
 const seedUsers = () => [
   {id:1,sid:'12-34567-890',name:'Hayakawa Aki',email:'aki@school.edu',phone:'0917 301 4482',role:'Student',college:'CICS'},
   {id:2,sid:'12-34567-891',name:'Ener Ainob',email:'ener@school.edu',phone:'0918 224 7019',role:'Student',college:'CAS'},
@@ -339,7 +339,7 @@ function pageUsers(){
   const U = state.users, cnt = r => U.filter(u => u.role === r).length, act = state.loans.filter(isActive);
   const borrowing = new Set(act.map(l => l.uid)), late = new Set(act.filter(l => loanInfo(l).status === 'Overdue').map(l => l.uid));
   const kpi = [[U.length,'Total users','users','brand'],[cnt('Student'),'Students','user','slate'],[U.filter(u => borrowing.has(u.id)).length,'Borrowing now','swap','brand'],[U.filter(u => late.has(u.id)).length,'With overdue books','alert','red','return']];
-  const chips = [['','All',U.length],['Student','Students',cnt('Student')],['Faculty','Faculty',cnt('Faculty')]];
+  const chips = [['','All',U.length],['Faculty','Faculty',cnt('Faculty')],['Student','Students',cnt('Student')]];
     return phead('User Management', 'Students and faculty with access to the library.', `<button class="btn" data-action="addUser">${I.plus} Add user</button>`, 'Search users…', 'Search users') + kpiCards(kpi) + `
     <div class="card flush"><div class="tbl-bar"><div class="chips" role="group" aria-label="Filter by role">${chips.map(([k, l, n]) => `<button data-action="setRole" data-r="${k}" aria-pressed="${(state.roleFilter || '') === k}">${l}<span>${n}</span></button>`).join('')}</div></div>
     <div class="table-wrap" id="book-list">${userTable(filterUsers(state.search))}</div></div>`;
@@ -408,12 +408,21 @@ const loanTable = L => !L.length ? `<div class="empty">You have no borrowed book
   ${L.map(l=>`<tr><td class="cell-l" data-label="Book"><b>${esc(l.book.title)}</b><small>${esc(l.book.author)}</small></td><td class="c-bor" data-label="Borrowed">${fmtD(l.borrowed)}</td><td data-label="Due">${fmtD(l.due)}</td>
   <td data-label="Status"><span class="badge ${stCls(l)}">${stLabel(l)}</span></td><td data-label="Fine">₱${l.fine.toFixed(2)}</td></tr>`).join('')}</tbody></table>`;
 const isPatron = () => ['student','faculty'].includes(state.role);
+function borrowButton(b, full = false){
+  if (!isPatron()) return '';
+  const u = findBook(state.studentId, state.users), active = state.loans.filter(l => isActive(l) && l.uid === state.studentId);
+  const reason = !b || b.available < 1 ? 'No copies are available'
+    : active.some(l => loanInfo(l).status === 'Overdue') ? 'Return overdue books before borrowing'
+      : active.length >= maxLoansFor(u) ? 'Borrowing limit reached'
+        : active.some(l => l.bookId === b.id) ? 'You already have this book on loan' : '';
+  return `<button class="btn${full ? '' : ' sm'}${reason ? ' gray' : ' ok'}" data-action="borrowBook" data-id="${b.id}"${reason ? ` disabled title="${reason}"` : ''}>Borrow</button>`;
+}
 function studentBookTable(list, canBorrow = true){
   if (!list.length) return `<div class="empty">No books found.</div>`;
-  return `<table><thead><tr><th>Title</th><th>Edition</th><th>Genre</th><th>Status</th><th>View</th><th>${canBorrow?'Borrowing':'Read in Library'}</th>${canBorrow&&isPatron()?'<th>Save</th>':''}</tr></thead><tbody>
+  return `<table><thead><tr><th>Title</th><th>Edition</th><th>Genre</th><th>Status</th><th>View</th><th>${canBorrow?'Borrow':'Read in Library'}</th>${canBorrow&&isPatron()?'<th>Save</th>':''}</tr></thead><tbody>
   ${list.map(b=>`<tr><td class="cell-l"><div class="t-cell">${thumb(b)}<div class="t-main"><b>${esc(b.title)}</b><small>${esc(b.author)}</small></div></div></td><td>${esc(b.edition||'—')}</td><td>${esc(b.genre)}</td><td>${statusBadge(b)}<span class="q-note">${b.available} of ${b.total} on shelf</span></td>
   <td><button class="icon-btn view-lg" data-action="viewBook" data-id="${b.id}" aria-label="View ${esc(b.title)}" title="View">${I.view}</button></td>
-  <td>${!canBorrow?(b.available>0?'<span class="badge">Available to read</span>':'<span class="badge gray">In use</span>'):b.available>0?'<span class="badge ok">Borrow at the library desk</span>':'<span class="badge gray">Ask the librarian</span>'}</td>${canBorrow&&isPatron()?`<td>${wishBtn(b)}</td>`:''}</tr>`).join('')}</tbody></table>`;
+  <td>${!canBorrow?(b.available>0?'<span class="badge">Available to read</span>':'<span class="badge gray">In use</span>'):borrowButton(b)}</td>${canBorrow&&isPatron()?`<td>${wishBtn(b)}</td>`:''}</tr>`).join('')}</tbody></table>`;
 }
 function pagePatronDash(){
   const L = myLoans(), u = findBook(state.studentId, state.users) || {}, newest = [...state.books].sort((a,b) => b.id - a.id).slice(0,3);
@@ -430,7 +439,7 @@ function pagePatronDash(){
   <div class="v-sec"><h3>New Arrivals</h3>${newest.map(b=>`<div class="arr">${thumb(b)}<div><b>${esc(b.title)}</b><small>${esc(b.author)} · ${esc(b.edition||'—')}</small></div><button class="btn sm" data-action="viewBook" data-id="${b.id}">View</button></div>`).join('')}</div></div>`;
 }
 function pageBrowse(){
-  return phead('Browse Books', 'Find a title and check availability. Borrow available books at the library desk.', '', 'Search title, author or genre…', 'Search books') + `
+  return phead('Browse Books', 'Find available titles and borrow them directly from the catalog.', '', 'Search title, author or genre…', 'Search books') + `
     <div class="card"><div class="table-wrap" id="book-list">${studentBookTable(filterBooks(state.books, state.search), isPatron())}</div></div>`;
 }
 const pageMyBooksBase = () => `<div class="card"><h2>Borrowed Books</h2><div class="table-wrap">${loanTable(myLoans())}</div>
@@ -532,7 +541,7 @@ function pageSettings(){
     rules: () => panel('set-rules','Library Rules','Borrowing limits and fines used across the system.',
       srow('Fine per overdue day','Amount in pesos (₱)',sin('Fine per day','fine',FINE_PER_DAY,'number')) +
       srow('Student loan period','Fixed by library policy',`<span class="badge">${LOAN_DAYS} days (fixed)</span>`) +
-      srow('Faculty loan period','Fixed by library policy',`<span class="badge">${FACULTY_LOAN_DAYS} days (fixed)</span>`) +
+      srow('Faculty loan period','Fixed by library policy',`<span class="badge">${FACULTY_LOAN_MONTHS} months (fixed)</span>`) +
       srow('Max books per student','Faculty may borrow 2 additional books',sin('Max books','maxLoans',MAX_LOANS,'number')),
       '<button class="btn" data-action="saveRules">Save rules</button>'),
     account: () => panel('set-account','Account','Manage your name and password.',
@@ -556,6 +565,14 @@ function pageSettings(){
 
 const pad = n => String(n).padStart(4, '0');
 const addFrom = (d, n) => { const x = new Date(d + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0,10); };
+const addMonthsFrom = (d, n) => {
+  const x = new Date(d + 'T00:00:00Z'), day = x.getUTCDate();
+  x.setUTCDate(1); x.setUTCMonth(x.getUTCMonth() + n);
+  const lastDay = new Date(Date.UTC(x.getUTCFullYear(), x.getUTCMonth() + 1, 0)).getUTCDate();
+  x.setUTCDate(Math.min(day, lastDay));
+  return x.toISOString().slice(0,10);
+};
+const loanDueFrom = (user, date) => user && user.role === 'Faculty' ? addMonthsFrom(date, FACULTY_LOAN_MONTHS) : addFrom(date, LOAN_DAYS);
 function issueRows(q = ''){
   q = q.trim().toLowerCase();
   const L = state.loans.filter(isActive).map(l => ({...l, ...loanInfo(l), book: findBook(l.bookId, state.books) || findBook(l.bookId, state.archived) || {title:'(removed book)', author:'—'}, user: findBook(l.uid, state.users) || {name:'(removed user)', sid:'—', phone:''}}));
@@ -579,7 +596,7 @@ function pageIssue(){
 function issueCheck(v){          // Module 3 rules, in flowchart order: borrower -> book -> dates
   const e = {}, u = findBook(v.uid, state.users), b = findBook(v.bookId, state.books), today = addDays(0);
   const held = u ? state.loans.filter(l => isActive(l) && l.uid === u.id).map(l => ({...l, ...loanInfo(l)})) : [];
-  const maxLoans = maxLoansFor(u), loanDays = loanDaysFor(u);
+  const maxLoans = maxLoansFor(u);
   if (!u) e.uid = 'Search and select a borrower';
   else if (held.some(l => l.status === 'Overdue')) e.uid = 'This borrower has overdue books. They must be returned first.';
   else if (held.length >= maxLoans) e.uid = `Limit reached: ${maxLoans} books at a time.`;
@@ -590,7 +607,7 @@ function issueCheck(v){          // Module 3 rules, in flowchart order: borrower
   else if (v.issued > today) e.issued = 'Issue date cannot be in the future';
   else if (v.issued < addFrom(today, -30)) e.issued = 'Issue date cannot be more than 30 days ago';
   if (!v.due) e.due = 'Enter the due date';
-  else if (v.issued && v.due !== addFrom(v.issued, loanDays)) e.due = `Loan period must be ${loanDays} days`;
+  else if (v.issued && v.due !== loanDueFrom(u, v.issued)) e.due = `Loan period must be ${loanTermFor(u)}`;
   return e;
 }
 function chooseBook(b){ $('#modal-root [name=bookId]').value = b.id; $('#iss-bq').value = b.title; $('#iss-bres').innerHTML = ''; lkSync('iss-bq'); issueRefresh(); }
@@ -608,14 +625,14 @@ const lookupLoans = u => state.loans.filter(l => isActive(l) && l.uid === u.id).
 function issueRefresh(){
   const v = readFields(), e = issueCheck(v), u = findBook(v.uid, state.users), b = findBook(v.bookId, state.books);
   let h = '';
-  if (u){ const L = lookupLoans(u), maxLoans = maxLoansFor(u), loanDays = loanDaysFor(u), od = L.some(l => l.status === 'Overdue'), full = L.length >= maxLoans, pct = Math.min(100, Math.round(L.length / maxLoans * 100));
-    const due = $('#f-due'); if (due && v.issued) due.value = addFrom(v.issued, loanDays);
-    const dueLabel = $('#due-label'); if (dueLabel) dueLabel.textContent = `Due date (${loanDays} days) *`;
+  if (u){ const L = lookupLoans(u), maxLoans = maxLoansFor(u), loanTerm = loanTermFor(u), od = L.some(l => l.status === 'Overdue'), full = L.length >= maxLoans, pct = Math.min(100, Math.round(L.length / maxLoans * 100));
+    const due = $('#f-due'); if (due && v.issued) due.value = loanDueFrom(u, v.issued);
+    const dueLabel = $('#due-label'); if (dueLabel) dueLabel.textContent = `Due date (${loanTerm}) *`;
     h = `<div class="bcard"><div class="bc-top"><span class="ini">${esc(u.name.split(' ').map(w=>w[0]).slice(0,2).join('').toUpperCase())}</span><div><b>${esc(u.name)}</b><small>${esc(u.sid)} · ${esc(u.phone || 'no contact number')}</small></div>
       <span class="badge ${od?'late':full?'soon':'ok'}">${od?'Overdue':full?'At limit':'Can borrow'}</span></div>
-      <div class="bar" role="img" aria-label="${pct}% of borrowing limit used"><i style="width:${pct}%"></i></div><small>${L.length} of ${maxLoans} books borrowed · ${loanDays}-day loan</small>
+      <div class="bar" role="img" aria-label="${pct}% of borrowing limit used"><i style="width:${pct}%"></i></div><small>${L.length} of ${maxLoans} books borrowed · ${loanTerm} loan</small>
       ${L.length ? `<ul class="bc-loans">${L.map(l=>`<li>${esc(l.book.title)} <small>due ${fmtD(l.due)}${l.status==='Overdue'?' · overdue':''}</small></li>`).join('')}</ul>` : ''}</div>`; }
-  else { const due = $('#f-due'); if (due && v.issued) due.value = addFrom(v.issued, LOAN_DAYS); const dueLabel = $('#due-label'); if (dueLabel) dueLabel.textContent = `Due date (${LOAN_DAYS} days) *`; }
+  else { const due = $('#f-due'); if (due && v.issued) due.value = loanDueFrom(null, v.issued); const dueLabel = $('#due-label'); if (dueLabel) dueLabel.textContent = `Due date (${LOAN_DAYS} days) *`; }
   if (b) h += `<div class="bcard"><div class="bc-top">${thumb(b)}<div><b>${esc(b.title)}</b><small>${esc(b.author)} · ISBN ${esc(b.isbn)}</small></div><span class="badge ${b.available > 0 ? 'ok' : 'soon'}">${b.available} of ${b.total} on shelf</span></div></div>`;
   h += [u && e.uid, b && e.bookId].filter(Boolean).map(m => `<div class="alert warn">${esc(m)}</div>`).join('');
   $('#iss-info').innerHTML = h;
@@ -827,7 +844,7 @@ if (TEST_MODE) window.librioLogin = signInAs;
 
 /* ===== G. SHELL + RENDER ===== */
 function viewLogin(){
-  const m = state.loginMode, MODES = [['librarian','Librarian'],['student','Student'],['faculty','Faculty'],['visitor','Visitor']];
+  const m = state.loginMode, MODES = [['librarian','Librarian'],['faculty','Faculty'],['student','Student'],['visitor','Visitor']];
   const hints = {librarian:'Demo login: librarian / admin123', student:'Demo login: 12-34567-890 / student123', faculty:'Demo login: 12-34567-893 / faculty123', visitor:'No account needed. Tell us who you are to enter.'};
   const fields = m === 'visitor'
     ? `<input class="input" id="u" placeholder="Your full name" autocomplete="name" aria-label="Full name"><select class="input" id="p" aria-label="Purpose of visit">${PURPOSES.map(x=>`<option>${x}</option>`).join('')}</select>${termsRow('visitor')}`
@@ -939,6 +956,20 @@ const ACTIONS = {
     state.loans.push({id, bookId:b.id, uid:u.id, borrowed:v.issued, due:v.due, by:deskName()}); notify('s' + u.id, `“${b.title}” was issued to you. Due on ${fmtD(v.due)}.`, 'mybooks');
     save(); render(); openModal(slipHtml(id)); toast(`✓ “${b.title}” issued to ${u.name}.`);
   },
+  borrowBook(el){
+    if (!isPatron()) return;
+    const b = findBook(el.dataset.id, state.books), u = findBook(state.studentId, state.users);
+    if (!b || !u || b.available < 1){ toast('This book is not currently available.', 'red'); return; }
+    const active = state.loans.filter(l => isActive(l) && l.uid === u.id);
+    if (active.some(l => loanInfo(l).status === 'Overdue')){ toast('Return overdue books before borrowing again.', 'red'); return; }
+    if (active.length >= maxLoansFor(u)){ toast(`You have reached your limit of ${maxLoansFor(u)} books.`, 'red'); return; }
+    if (active.some(l => l.bookId === b.id)){ toast('You already have this book on loan.', 'red'); return; }
+    const borrowed = addDays(0), due = loanDueFrom(u, borrowed), id = Math.max(0, ...state.loans.map(l => l.id)) + 1;
+    b.available--;
+    state.loans.push({id, bookId:b.id, uid:u.id, borrowed, due, by:'Self-service'});
+    notify('s' + u.id, `“${b.title}” was borrowed. Due on ${fmtD(due)}.`, 'mybooks');
+    save(); closeModal(); render(); toast(`✓ “${b.title}” borrowed. Due ${fmtD(due)}.`);
+  },
   pickBorrower(el){ chooseBorrower(findBook(el.dataset.id, state.users)); },
   pickBook(el){ chooseBook(findBook(el.dataset.id, state.books)); },
 
@@ -1011,7 +1042,7 @@ const ACTIONS = {
   },
   viewBook(el){
     const b = findBook(el.dataset.id, state.books) || findBook(el.dataset.id, state.archived);
-    const borrow = isPatron() && state.books.includes(b) ? wishBtn(b, true) : '';
+    const borrow = isPatron() && state.books.includes(b) ? borrowButton(b, true) : '';
     openModal(`<h2>Book Details: ${esc(b.title)}</h2><div class="detail">${cover(b)}${bookFacts(b)}</div>
       ${state.role==='visitor'?'<p class="muted" style="margin-top:.8rem">Visitors can read books inside the library. Ask the librarian about a student or faculty account to borrow.</p>':''}<div class="actions">${borrow}<button class="btn gray" data-action="closeModal">Close</button></div>`);
   },
@@ -1156,7 +1187,7 @@ document.addEventListener('click', e => {
 document.addEventListener('change', e => {
   const t = e.target;
   if (t.matches('[data-iss]')){
-    if (t.dataset.iss === 'date' && t.value){ const u = findBook(readFields()['uid'], state.users), d = $('#f-due'); d.value = addFrom(t.value, loanDaysFor(u)); }
+    if (t.dataset.iss === 'date' && t.value){ const u = findBook(readFields()['uid'], state.users), d = $('#f-due'); d.value = loanDueFrom(u, t.value); }
     issueRefresh(); return;
   }
   if (t.id !== 'cov-file' || !t.files[0]) return;
@@ -1221,8 +1252,8 @@ document.addEventListener('keydown', e => {          // Enter submits login
 /* ===== J. LIBRARY RULES (terms of service) ===== */
 const rulesFor = () => [
   {ico:'visitors', who:'visitor', t:'Visitors', items:['Visitors may read and study <b>inside the library only</b>.','Visitors cannot borrow books or take them out of the building.','Your name, purpose of visit and entry time are recorded in the visitor log.','Ask the librarian about a student or faculty account if you would like to borrow.']},
-  {ico:'book', who:'student', t:'Student borrowing', items:[`Students may borrow up to <b>${MAX_LOANS} books</b> at a time.`,`The loan period is <b>${LOAN_DAYS} days</b> and cannot be extended.`,'Borrow available books at the library desk.']},
-  {ico:'book', who:'faculty', t:'Faculty borrowing', items:[`Faculty may borrow up to <b>${MAX_LOANS + 2} books</b> at a time.`,`The loan period is <b>${FACULTY_LOAN_DAYS} days</b> and cannot be extended.`,'Borrow available books at the library desk.']},
+  {ico:'book', who:'student', t:'Student borrowing', items:[`Students may borrow up to <b>${MAX_LOANS} books</b> at a time.`,`The loan period is <b>${LOAN_DAYS} days</b> and cannot be extended.`,'Borrow available books from the catalog.']},
+  {ico:'book', who:'faculty', t:'Faculty borrowing', items:[`Faculty may borrow up to <b>${MAX_LOANS + 2} books</b> at a time.`,`The loan period is <b>${FACULTY_LOAN_MONTHS} months</b> and cannot be extended.`,'Borrow available books from the catalog.']},
   {ico:'alert', who:'student', t:'Overdue books', items:[`Overdue books are fined <b>₱${FINE_PER_DAY} per day</b>.`,'You cannot borrow again until overdue books are returned.','Report lost or damaged books to the librarian right away.']},
   {ico:'alert', who:'faculty', t:'Overdue books', items:[`Overdue books are fined <b>₱${FINE_PER_DAY} per day</b>.`,'You cannot borrow again until overdue books are returned.','Report lost or damaged books to the librarian right away.']},
   {ico:'user', who:'student', t:'Your account', items:['A librarian verifies every new registration before you can log in.','Keep your password private. You are responsible for activity on your account.']},
@@ -1300,7 +1331,7 @@ function rtDetail(l){
     <div class="rt-sec"><h4>Book</h4><div class="rt-person">${thumb(b)}<div><b>${esc(b.title)}</b><small>${esc(b.author)} · ID ${b.id} · ISBN ${esc(b.isbn || '—')}</small></div></div></div>
     <div class="rt-sec"><h4>Borrower</h4><div class="rt-person"><span class="ini">${esc(initials(u.name))}</span><div><b>${esc(u.name)}</b><small>${esc(u.sid)} · ${esc(u.role || 'Student')}${u.college ? ' · ' + esc(u.college) : ''}</small><small>${esc(u.phone || 'No contact number')}</small></div></div></div>
     <div class="rt-sec"><h4>Loan</h4><div class="rt-dates"><div><small>Issued</small><b>${fmtD(l.borrowed)}</b></div><div><small>Due</small><b>${fmtD(l.due)}</b></div><div><small>Today</small><b>${fmtD(addDays(0))}</b></div><div><small>Held for</small><b>${plural(held, 'day')}</b></div></div>
-      <p class="muted" style="margin-top:.6rem">Loan period: ${loanDaysFor(u)} days · Late fine: ₱${FINE_PER_DAY} per day</p></div>
+      <p class="muted" style="margin-top:.6rem">Loan period: ${loanTermFor(u)} · Late fine: ₱${FINE_PER_DAY} per day</p></div>
     <div class="actions"><button class="btn gray" data-action="rtCancel">Cancel</button><button class="btn ok" data-action="rtConfirm" data-id="${l.id}">${I.check} Confirm return</button></div></div>`;
 }
 function rtResult(){
